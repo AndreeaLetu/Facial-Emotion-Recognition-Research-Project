@@ -1,2 +1,20 @@
 # Facial Emotion Recognition Research Project
 
+Research project on classifying facial expressions into emotions using a custom CNN trained on the FER2013 dataset.
+
+## Topic
+
+- **Problem:** classify facial expressions into seven emotions (angry, disgust, fear, happy, sad, surprise, neutral).
+- **Model:** a custom CNN optimized for facial features.
+- **Dataset:** Facial Expression Recognition 2013 (FER2013).
+- **Starting point:** "Facial Emotion Recognition (FER) using Keras".
+
+## Planned extensions
+
+- Integrate a face detection module (MTCNN) to crop faces before feeding them to the CNN.
+- Apply Label Smoothing to account for ambiguity in human emotion labeling.
+- Address the severe class imbalance typically found in FER datasets.
+
+## Status
+
+Work in progress. Setup instructions, usage and results will be added as the project evolves.
