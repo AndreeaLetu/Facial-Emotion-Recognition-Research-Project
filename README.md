@@ -18,3 +18,11 @@ Research project on classifying facial expressions into emotions using a custom 
 ## Status
 
 Work in progress. Setup instructions, usage and results will be added as the project evolves.
+
+
+## Progress
+
+| Stage | Description | Tag | Status |
+|---|---|---|---|
+| 0 | Project setup and environment | `etapa-0-setup` | ⬜ |
+| 1 | Data exploration | `etapa-1-eda` | ⬜ |
