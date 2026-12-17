@@ -36,3 +36,4 @@ Work in progress. Setup instructions, usage and results will be added as the pro
 |---|---|---|---|
 | 0 | Project setup and environment | `etapa-0-setup` |  ✅  |
 | 1 | Data exploration | `etapa-1-eda` | ✅ |
+| 2 | Baseline model and evaluation | `stage-2-baseline` | ✅ |
