@@ -25,9 +25,10 @@ import pandas as pd
 from tensorflow import keras
 
 from data import NUM_CLASSES, load_fer2013
+from custom_model import build_custom
 from models import build_baseline
 
-MODELS = {"baseline": build_baseline}
+MODELS = {"baseline": build_baseline, "custom": build_custom}
 
 
 def parse_args():
