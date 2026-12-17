@@ -58,6 +58,8 @@ def parse_args():
     parser.add_argument("--reduce-lr-patience", type=int,
                         help="epochs without improvement before halving the "
                              "learning rate (0 = never)")
+    parser.add_argument("--label-smoothing", type=float, default=0.0,
+                        help="label smoothing factor, e.g. 0.1 (0 = off)")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--debug", action="store_true",
                         help="small subset and 2 epochs, to check the pipeline")
@@ -128,7 +130,8 @@ def main():
     x_train, y_train, removed = remove_blank_images(x_train, y_train)
     print(f"Settings: {args.optimizer}, lr={args.lr}, batch={args.batch_size}, "
           f"max epochs={args.epochs}, patience={args.patience}, "
-          f"reduce_lr_patience={args.reduce_lr_patience}")
+          f"reduce_lr_patience={args.reduce_lr_patience}, "
+          f"label_smoothing={args.label_smoothing}")
     print(f"Training images: {len(x_train)} ({removed} blank removed), "
           f"validation images: {len(x_val)}")
 
@@ -140,12 +143,17 @@ def main():
     model = MODELS[args.model]()
     model.compile(
         optimizer=OPTIMIZERS[args.optimizer](learning_rate=args.lr),
-        loss=keras.losses.CategoricalCrossentropy(),
+        loss=keras.losses.CategoricalCrossentropy(
+            label_smoothing=args.label_smoothing
+        ),
         metrics=["accuracy"],
     )
 
     # Output folder for this run, e.g. experiments/baseline_20261207-1730
-    run_name = f"{args.model}_{time.strftime('%Y%m%d-%H%M')}"
+    run_name = args.model
+    if args.label_smoothing > 0:
+        run_name += f"_ls{args.label_smoothing}"
+    run_name += f"_{time.strftime('%Y%m%d-%H%M')}"
     if args.debug:
         run_name += "_debug"
     run_dir = Path("experiments") / run_name
