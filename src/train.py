@@ -1,8 +1,12 @@
 """Train a model on FER2013.
 
 Run from the project root:
-    python src/train.py --debug          # quick pipeline check (2 epochs, small subset)
-    python src/train.py --model baseline # full training
+    python src/train.py --model custom --debug   # quick check: 2 epochs, small subset
+    python src/train.py --model baseline         # full training, baseline settings
+    python src/train.py --model custom           # full training, custom CNN settings
+
+Default settings for each model are in PRESETS; any of them can be overridden,
+e.g. python src/train.py --model custom --epochs 60
 
 Each run gets its own folder in experiments/ with:
     config.json          the settings used for the run
@@ -30,19 +34,48 @@ from models import build_baseline
 
 MODELS = {"baseline": build_baseline, "custom": build_custom}
 
+# Default training settings for each model. Any of them can be changed
+# from the command line, e.g. --epochs 60 or --optimizer adam.
+PRESETS = {
+    "baseline": {"optimizer": "adam", "lr": 1e-3, "batch_size": 64,
+                 "epochs": 50, "patience": 8, "reduce_lr_patience": 0},
+    "custom": {"optimizer": "nadam", "lr": 1e-3, "batch_size": 32,
+               "epochs": 100, "patience": 15, "reduce_lr_patience": 5},
+}
+
+OPTIMIZERS = {"adam": keras.optimizers.Adam, "nadam": keras.optimizers.Nadam}
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Train a FER2013 model.")
     parser.add_argument("--model", default="baseline", choices=MODELS.keys())
-    parser.add_argument("--epochs", type=int, default=50)
-    parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--lr", type=float, default=1e-3, help="learning rate")
-    parser.add_argument("--patience", type=int, default=8,
+    parser.add_argument("--optimizer", choices=OPTIMIZERS.keys())
+    parser.add_argument("--lr", type=float, help="initial learning rate")
+    parser.add_argument("--batch-size", type=int)
+    parser.add_argument("--epochs", type=int, help="maximum number of epochs")
+    parser.add_argument("--patience", type=int,
                         help="epochs without improvement before stopping")
+    parser.add_argument("--reduce-lr-patience", type=int,
+                        help="epochs without improvement before halving the "
+                             "learning rate (0 = never)")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--debug", action="store_true",
                         help="small subset and 2 epochs, to check the pipeline")
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    # Settings not given on the command line come from the model's preset
+    for key, value in PRESETS[args.model].items():
+        if getattr(args, key) is None:
+            setattr(args, key, value)
+    return args
+
+
+class LogLearningRate(keras.callbacks.Callback):
+    """Add the learning rate used in each epoch to the logged values."""
+
+    def on_epoch_end(self, epoch, logs=None):
+        lr = self.model.optimizer.learning_rate
+        logs["learning_rate"] = float(keras.ops.convert_to_numpy(lr))
 
 
 def remove_blank_images(x, y):
@@ -52,7 +85,9 @@ def remove_blank_images(x, y):
 
 
 def plot_history(history, path):
-    fig, (ax_loss, ax_acc) = plt.subplots(1, 2, figsize=(11, 4))
+    show_lr = "learning_rate" in history and history["learning_rate"].nunique() > 1
+    fig, axes = plt.subplots(1, 3 if show_lr else 2, figsize=(16 if show_lr else 11, 4))
+    ax_loss, ax_acc = axes[0], axes[1]
     epochs = np.arange(1, len(history) + 1)
 
     ax_loss.plot(epochs, history["loss"], label="train")
@@ -66,6 +101,12 @@ def plot_history(history, path):
     ax_acc.set_title("Accuracy")
     ax_acc.set_xlabel("Epoch")
     ax_acc.legend()
+
+    if show_lr:
+        axes[2].plot(epochs, history["learning_rate"])
+        axes[2].set_yscale("log")
+        axes[2].set_title("Learning rate")
+        axes[2].set_xlabel("Epoch")
 
     fig.tight_layout()
     fig.savefig(path, dpi=150)
@@ -85,6 +126,9 @@ def main():
     x_train, y_train = data["train"]
     x_val, y_val = data["val"]
     x_train, y_train, removed = remove_blank_images(x_train, y_train)
+    print(f"Settings: {args.optimizer}, lr={args.lr}, batch={args.batch_size}, "
+          f"max epochs={args.epochs}, patience={args.patience}, "
+          f"reduce_lr_patience={args.reduce_lr_patience}")
     print(f"Training images: {len(x_train)} ({removed} blank removed), "
           f"validation images: {len(x_val)}")
 
@@ -95,7 +139,7 @@ def main():
     # Model
     model = MODELS[args.model]()
     model.compile(
-        optimizer=keras.optimizers.Adam(learning_rate=args.lr),
+        optimizer=OPTIMIZERS[args.optimizer](learning_rate=args.lr),
         loss=keras.losses.CategoricalCrossentropy(),
         metrics=["accuracy"],
     )
@@ -110,6 +154,7 @@ def main():
         json.dump(vars(args), f, indent=2)
 
     callbacks = [
+        LogLearningRate(),
         # Keep the model from the epoch with the lowest validation loss
         keras.callbacks.ModelCheckpoint(
             run_dir / "best_model.keras", monitor="val_loss", save_best_only=True
@@ -121,6 +166,12 @@ def main():
         # Save loss and accuracy after every epoch
         keras.callbacks.CSVLogger(run_dir / "history.csv"),
     ]
+    if args.reduce_lr_patience > 0:
+        # Halve the learning rate when validation loss stops improving
+        callbacks.append(keras.callbacks.ReduceLROnPlateau(
+            monitor="val_loss", factor=0.5, patience=args.reduce_lr_patience,
+            min_lr=1e-6, verbose=1,
+        ))
 
     start = time.time()
     model.fit(
