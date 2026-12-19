@@ -29,10 +29,9 @@ import pandas as pd
 from tensorflow import keras
 
 from data import NUM_CLASSES, load_fer2013
-from custom_model import build_custom
-from models import build_baseline
+from runs import build_model, load_trained_model
 
-MODELS = {"baseline": build_baseline, "custom": build_custom}
+MODELS = ["baseline", "custom"]
 
 # Default training settings for each model. Any of them can be changed
 # from the command line, e.g. --epochs 60 or --optimizer adam.
@@ -48,7 +47,7 @@ OPTIMIZERS = {"adam": keras.optimizers.Adam, "nadam": keras.optimizers.Nadam}
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Train a FER2013 model.")
-    parser.add_argument("--model", default="baseline", choices=MODELS.keys())
+    parser.add_argument("--model", default="baseline", choices=MODELS)
     parser.add_argument("--optimizer", choices=OPTIMIZERS.keys())
     parser.add_argument("--lr", type=float, help="initial learning rate")
     parser.add_argument("--batch-size", type=int)
@@ -60,6 +59,13 @@ def parse_args():
                              "learning rate (0 = never)")
     parser.add_argument("--label-smoothing", type=float, default=0.0,
                         help="label smoothing factor, e.g. 0.1 (0 = off)")
+    parser.add_argument("--faces", default="original", choices=["original", "mtcnn"],
+                        help="train on the original images or on the faces "
+                             "cropped by extensions/mtcnn/face_crop.py")
+    parser.add_argument("--init-from",
+                        help="run folder whose trained weights to start from (fine-tuning)")
+    parser.add_argument("--no-augment", action="store_true",
+                        help="train the custom CNN without the augmentation layer")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--debug", action="store_true",
                         help="small subset and 2 epochs, to check the pipeline")
@@ -124,14 +130,16 @@ def main():
     keras.utils.set_random_seed(args.seed)
 
     # Data: official split, blank images removed from the training set only
-    data = load_fer2013(debug=args.debug)
+    data = load_fer2013(debug=args.debug, faces=args.faces)
     x_train, y_train = data["train"]
     x_val, y_val = data["val"]
     x_train, y_train, removed = remove_blank_images(x_train, y_train)
     print(f"Settings: {args.optimizer}, lr={args.lr}, batch={args.batch_size}, "
           f"max epochs={args.epochs}, patience={args.patience}, "
           f"reduce_lr_patience={args.reduce_lr_patience}, "
-          f"label_smoothing={args.label_smoothing}")
+          f"label_smoothing={args.label_smoothing}, "
+          f"augment={args.model == 'custom' and not args.no_augment}, "
+          f"faces={args.faces}")
     print(f"Training images: {len(x_train)} ({removed} blank removed), "
           f"validation images: {len(x_val)}")
 
@@ -140,7 +148,12 @@ def main():
     y_val_oh = keras.utils.to_categorical(y_val, NUM_CLASSES)
 
     # Model
-    model = MODELS[args.model]()
+    if args.init_from:
+        # Fine-tuning: start from the weights of an earlier run
+        model = load_trained_model(args.init_from, augment=not args.no_augment)
+        print(f"Starting from the weights of {args.init_from}")
+    else:
+        model = build_model(args.model, augment=not args.no_augment)
     model.compile(
         optimizer=OPTIMIZERS[args.optimizer](learning_rate=args.lr),
         loss=keras.losses.CategoricalCrossentropy(
@@ -153,6 +166,12 @@ def main():
     run_name = args.model
     if args.label_smoothing > 0:
         run_name += f"_ls{args.label_smoothing}"
+    if args.faces == "mtcnn":
+        run_name += "_mtcnn"
+    if args.init_from:
+        run_name += "_ft"
+    if args.no_augment:
+        run_name += "_noaug"
     run_name += f"_{time.strftime('%Y%m%d-%H%M')}"
     if args.debug:
         run_name += "_debug"

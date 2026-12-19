@@ -26,11 +26,8 @@ from sklearn.metrics import (
     f1_score,
 )
 
-from custom_model import build_custom
 from data import EMOTIONS, load_fer2013
-from models import build_baseline
-
-MODELS = {"baseline": build_baseline, "custom": build_custom}
+from runs import load_trained_model, run_faces
 
 
 def parse_args():
@@ -81,26 +78,13 @@ def plot_confusion_matrix(cm, path, title):
     plt.close(fig)
 
 
-def load_trained_model(run_dir):
-    """Rebuild the architecture from the code and load the trained weights.
-
-    The model name is read from the run's config.json. Rebuilding from code
-    avoids a Keras bug where some augmentation layers (RandomShear) cannot be
-    re-created from the saved model file.
-    """
-    with open(run_dir / "config.json") as f:
-        model_name = json.load(f)["model"]
-    model = MODELS[model_name]()
-    model.load_weights(run_dir / "best_model.keras")
-    return model
-
-
 def main():
     args = parse_args()
     run_dir = Path(args.run)
 
     model = load_trained_model(run_dir)
-    x, y_true = load_fer2013()[args.split]
+    # Evaluate on the same kind of faces the model was trained on
+    x, y_true = load_fer2013(faces=run_faces(run_dir))[args.split]
 
     # Probabilities for the 7 emotions -> index of the most probable one
     probs = predict(model, x, tta=args.tta)

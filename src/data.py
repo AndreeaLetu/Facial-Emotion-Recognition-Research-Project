@@ -18,6 +18,7 @@ SPLITS = {"Training": "train", "PublicTest": "val", "PrivateTest": "test"}
 
 CSV_CANDIDATES = ["icml_face_data.csv", "fer2013.csv", "fer2013/fer2013.csv"]
 CACHE_NAME = "fer2013_cache.npz"
+MTCNN_CACHE_NAME = "fer2013_mtcnn.npz"  # created by extensions/mtcnn/face_crop.py
 
 
 def find_csv(data_dir="data"):
@@ -53,7 +54,7 @@ def _parse_csv(csv_path):
     return data
 
 
-def load_fer2013(data_dir="data", use_cache=True, debug=False):
+def load_fer2013(data_dir="data", use_cache=True, debug=False, faces="original"):
     """Load FER2013 with the official split.
 
     Returns a dict with keys 'train', 'val' and 'test'. Each value is a tuple
@@ -62,10 +63,20 @@ def load_fer2013(data_dir="data", use_cache=True, debug=False):
 
     The parsed arrays are cached in data_dir so later runs load in seconds.
     With debug=True only a small subset is returned, for quick pipeline checks.
+    With faces="mtcnn" the faces cropped by face_crop.py are returned instead
+    (same images, labels and order).
     """
     cache_path = Path(data_dir) / CACHE_NAME
+    mtcnn_path = Path(data_dir) / MTCNN_CACHE_NAME
 
-    if use_cache and cache_path.exists():
+    if faces == "mtcnn":
+        if not mtcnn_path.exists():
+            raise FileNotFoundError(
+                f"{mtcnn_path} not found. Run python src/extensions/mtcnn/face_crop.py first."
+            )
+        with np.load(mtcnn_path) as cache:
+            data = {s: (cache[f"x_{s}"], cache[f"y_{s}"]) for s in SPLITS.values()}
+    elif use_cache and cache_path.exists():
         with np.load(cache_path) as cache:
             data = {s: (cache[f"x_{s}"], cache[f"y_{s}"]) for s in SPLITS.values()}
     else:

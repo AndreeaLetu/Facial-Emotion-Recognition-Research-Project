@@ -20,6 +20,7 @@ from sklearn.metrics import confusion_matrix
 
 from data import EMOTIONS, load_fer2013
 from evaluate import load_trained_model, predict
+from runs import run_faces
 
 TOP_CONFUSIONS = 5   # rows in the figure
 PER_ROW = 8          # examples per confusion
@@ -34,7 +35,8 @@ def main():
     run_dir = Path(args.run)
 
     model = load_trained_model(run_dir)
-    x, y_true = load_fer2013()[args.split]
+    # Evaluate on the same kind of faces the model was trained on
+    x, y_true = load_fer2013(faces=run_faces(run_dir))[args.split]
     probs = predict(model, x, tta=args.tta)
     y_pred = probs.argmax(axis=1)
     confidence = probs.max(axis=1)  # probability of the predicted emotion

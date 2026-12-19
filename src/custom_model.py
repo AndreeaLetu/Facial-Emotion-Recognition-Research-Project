@@ -33,10 +33,13 @@ def build_augmentation():
     )
 
 
-def build_custom():
-    """VGG-style CNN: 4 blocks of two convolutions, then a small classifier."""
+def build_custom(augment=True):
+    """VGG-style CNN: 4 blocks of two convolutions, then a small classifier.
+
+    With augment=False the model has no augmentation layer (used for fine-tuning).
+    """
     inputs = keras.Input(shape=(IMG_SIZE, IMG_SIZE, 1))
-    x = build_augmentation()(inputs)
+    x = build_augmentation()(inputs) if augment else inputs
     x = layers.Rescaling(1.0 / 255)(x)
 
     # 48x48 -> 24x24 -> 12x12 -> 6x6 -> 3x3
