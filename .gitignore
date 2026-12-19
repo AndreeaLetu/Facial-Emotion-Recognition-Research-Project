@@ -3,3 +3,6 @@
 data/
 experiments/
 __pycache__/
+
+demo_images/
+demo/
