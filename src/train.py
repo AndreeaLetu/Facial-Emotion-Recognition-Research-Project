@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 from tensorflow import keras
 
-from data import NUM_CLASSES, load_fer2013
+from data import EMOTIONS, NUM_CLASSES, load_fer2013
 from runs import build_model, load_trained_model
 
 MODELS = ["baseline", "custom"]
@@ -59,6 +59,9 @@ def parse_args():
                              "learning rate (0 = never)")
     parser.add_argument("--label-smoothing", type=float, default=0.0,
                         help="label smoothing factor, e.g. 0.1 (0 = off)")
+    parser.add_argument("--class-weights", action="store_true",
+                        help="weight the loss so that every emotion counts equally "
+                             "(balanced class weights)")
     parser.add_argument("--faces", default="original", choices=["original", "mtcnn"],
                         help="train on the original images or on the faces "
                              "cropped by extensions/mtcnn/face_crop.py")
@@ -139,9 +142,18 @@ def main():
           f"reduce_lr_patience={args.reduce_lr_patience}, "
           f"label_smoothing={args.label_smoothing}, "
           f"augment={args.model == 'custom' and not args.no_augment}, "
-          f"faces={args.faces}")
+          f"faces={args.faces}, class_weights={args.class_weights}")
     print(f"Training images: {len(x_train)} ({removed} blank removed), "
           f"validation images: {len(x_val)}")
+
+    # Balanced class weights: total / (number of classes * images of the class)
+    class_weight = None
+    if args.class_weights:
+        counts = np.bincount(y_train, minlength=NUM_CLASSES)
+        weights = len(y_train) / (NUM_CLASSES * counts)
+        class_weight = {i: float(w) for i, w in enumerate(weights)}
+        print("Class weights: " + ", ".join(
+            f"{EMOTIONS[i]} {w:.2f}" for i, w in class_weight.items()))
 
     # One-hot labels: 3 -> [0, 0, 0, 1, 0, 0, 0]
     y_train_oh = keras.utils.to_categorical(y_train, NUM_CLASSES)
@@ -166,6 +178,8 @@ def main():
     run_name = args.model
     if args.label_smoothing > 0:
         run_name += f"_ls{args.label_smoothing}"
+    if args.class_weights:
+        run_name += "_cw"
     if args.faces == "mtcnn":
         run_name += "_mtcnn"
     if args.init_from:
@@ -208,6 +222,7 @@ def main():
         epochs=args.epochs,
         batch_size=args.batch_size,
         shuffle=True,
+        class_weight=class_weight,
         callbacks=callbacks,
         verbose=2,
     )
