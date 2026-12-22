@@ -1,6 +1,6 @@
 # Facial Emotion Recognition on FER2013
 
-Research project **3.5 Facial Emotion Recognition** (Deep Learning course, University of Craiova).
+Research project **3.5 Facial Emotion Recognition** 
 A custom VGG-style convolutional neural network classifies 48×48 grayscale face images
 into seven emotions (angry, disgust, fear, happy, sad, surprise, neutral).
 The project starts from the tutorial *Facial Emotion Recognition (FER) using Keras*
